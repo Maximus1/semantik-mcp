@@ -1,0 +1,500 @@
+"""LLM-Provider-Abstraktion für den Semantik MCP Server.
+
+Unterstützt drei Provider:
+  - Ollama (lokal, Standard auf Port 11434)
+  - LM Studio (lokal, OpenAI-kompatibel auf Port 1234)
+  - OpenRouter (Cloud, OpenAI-kompatibel, API-Key erforderlich)
+
+Konfiguration über config.json im Projektverzeichnis.
+"""
+
+import base64
+import json
+import logging
+import os
+import stat
+import tempfile
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import requests
+from requests import Response
+from cryptography.fernet import Fernet
+
+from mcp_server.config import CONFIG_PATH, ROOT_DIR
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+#  Secret Management
+# ---------------------------------------------------------------------------
+
+
+class SecretManager:
+    """Handles encryption and decryption of sensitive keys using Fernet."""
+
+    def __init__(self, key_file: Path = ROOT_DIR / ".secret.key"):
+        self.key_file = key_file
+        self._fernet: Optional[Fernet] = None
+
+    @staticmethod
+    def _is_valid_fernet_key(key: bytes) -> bool:
+        """Prüft ob ein Key ein gültiger 32-Byte Base64-String (Fernet-kompatibel) ist."""
+        try:
+            decoded = base64.urlsafe_b64decode(key)
+            return len(decoded) == 32
+        except Exception:
+            return False
+
+    def _load_or_generate_key(self) -> bytes:
+        """Lädt den Schlüssel primär aus der Umgebungsvariable oder Datei, oder generiert einen neuen."""
+        # Priorität 1: Umgebungsvariable (sicherster Weg)
+        env_key = os.environ.get("SEMANTIK_MASTER_KEY")
+        if env_key is not None:
+            key_bytes = env_key.encode("utf-8")
+            if self._is_valid_fernet_key(key_bytes):
+                logger.info("Schlüssel erfolgreich aus SEMANTIK_MASTER_KEY geladen.")
+                return key_bytes
+            logger.error(
+                "SEMANTIK_MASTER_KEY enthält keinen gültigen Fernet-Key "
+                "(muss 32 Bytes Base64 sein)."
+            )
+            raise ValueError(
+                "SEMANTIK_MASTER_KEY ist kein gültiger Fernet-Key. "
+                "Erzeugen Sie einen mit: python -c \"from cryptography.fernet import Fernet; "
+                "print(Fernet.generate_key().decode())\""
+            )
+
+        # Priorität 2: Lokale Datei
+        if self.key_file.exists():
+            try:
+                file_key = self.key_file.read_bytes()
+            except OSError as exc:
+                logger.error("Konnte Schlüsseldatei %s nicht lesen: %s", self.key_file, exc)
+                # Fall through to generate a new key
+            else:
+                if self._is_valid_fernet_key(file_key):
+                    logger.info("Schlüssel aus Datei %s geladen.", self.key_file)
+                    # Schlüssel ist gültig, prüfe und setze Dateirechte auf 0600 (falls POSIX)
+                    if os.name == 'posix':
+                        try:
+                            current_mode = self.key_file.stat().st_mode
+                            if (current_mode & 0o777) != 0o600:
+                                os.chmod(self.key_file, 0o600)
+                                logger.info(
+                                    "Dateirechte für %s auf 0600 gesetzt.", self.key_file
+                                )
+                        except OSError as chmod_exc:
+                            logger.error(
+                                "Konnte Dateirechte für %s nicht auf 0600 setzen: %s",
+                                self.key_file,
+                                chmod_exc,
+                            )
+                            raise PermissionError(
+                                f"Schlüsseldatei {self.key_file} existiert und ist gültig, "
+                                f"aber restriktive Rechte (0600) konnten nicht gesetzt werden. "
+                                f"Bitte manuell korrigieren: chmod 600 {self.key_file}"
+                            ) from chmod_exc
+                    return file_key
+                else:
+                    logger.error(
+                        "Schlüsseldatei %s enthält ungültigen Key. "
+                        "Bitte entfernen Sie die Datei oder korrigieren Sie den Inhalt.",
+                        self.key_file,
+                    )
+                    raise ValueError(
+                        f"Schlüsseldatei {self.key_file} enthält keinen gültigen Fernet-Key "
+                        f"(muss 32 Bytes Base64 sein). "
+                        f"Bitte entfernen Sie die Datei oder erzeugen Sie einen neuen Schlüssel mit: "
+                        f"python -c \"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
+                    )
+
+        # Fallback: Neuen Schlüssel atomar generieren und speichern
+        key = Fernet.generate_key()
+        tmp_fd: Optional[int] = None
+        tmp_name: Optional[str] = None
+        try:
+            tmp_fd, tmp_name = tempfile.mkstemp(
+                suffix=".tmp",
+                prefix=self.key_file.name + ".",
+                dir=str(self.key_file.parent),
+            )
+            with os.fdopen(tmp_fd, "wb") as fh:
+                fh.write(key)
+                fh.flush()
+                os.fsync(fh.fileno())
+            tmp_fd = None  # fd wurde von fdopen geschlossen
+
+            os.replace(tmp_name, str(self.key_file))
+
+            try:
+                if os.name == 'posix':
+                    os.chmod(self.key_file, stat.S_IRUSR | stat.S_IWUSR)
+                logger.info(
+                    "Schlüsseldatei %s atomar erstellt mit Rechten 0600.",
+                    self.key_file,
+                )
+            except OSError as chmod_exc:
+                logger.error(
+                    "Konnte Dateirechte für %s nicht auf 0600 setzen: %s",
+                    self.key_file,
+                    chmod_exc,
+                )
+                # Sicherheit: Datei mit unsicheren Rechten nicht belassen
+                try:
+                    self.key_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise PermissionError(
+                    f"Schlüsseldatei {self.key_file} wurde geschrieben, "
+                    f"aber restriktive Rechte (0600) konnten nicht gesetzt werden. "
+                    f"Bitte manuell korrigieren: chmod 600 {self.key_file}"
+                ) from chmod_exc
+        except OSError as exc:
+            logger.error("Konnte Schlüsseldatei %s speichern: %s", self.key_file, exc)
+            raise
+        finally:
+            if tmp_name is not None:
+                if tmp_fd is not None:
+                    try:
+                        os.close(tmp_fd)
+                    except OSError:
+                        pass
+                try:
+                    Path(tmp_name).unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return key
+
+    def __get_fernet(self) -> Fernet:
+        if self._fernet is None:
+            raw_key = self._load_or_generate_key()
+            if not self._is_valid_fernet_key(raw_key):
+                raise ValueError("Interner Schlüssel ist ungültig (kein 32-Byte Base64).")
+            self._fernet = Fernet(raw_key)
+        return self._fernet
+
+    def encrypt(self, plaintext: str) -> str:
+        """Encrypts a string and returns it as a base64 encoded string."""
+        if not plaintext:
+            return ""
+        return self.__get_fernet().encrypt(plaintext.encode()).decode()
+
+    def decrypt(self, ciphertext: str) -> str:
+        """Decrypts a base64 encoded string."""
+        if not ciphertext:
+            return ""
+        try:
+            return self.__get_fernet().decrypt(ciphertext.encode()).decode()
+        except Exception as exc:
+            logger.error("Entschlüsselung fehlgeschlagen: %s", exc)
+            return ""
+
+
+# Global instance for the application
+secrets = SecretManager()
+
+# ---------------------------------------------------------------------------
+#  Ausnahmen
+# ---------------------------------------------------------------------------
+
+
+class LLMError(Exception):
+    """Basis-Ausnahme für alle LLM-Provider-Fehler."""
+
+
+class LLMConnectionError(LLMError):
+    """Verbindung zum Provider nicht möglich."""
+
+
+class LLMTimeoutError(LLMError):
+    """Anfrage hat das Timeout überschritten."""
+
+
+# ---------------------------------------------------------------------------
+#  Abstrakte Basis-Klasse
+# ---------------------------------------------------------------------------
+
+
+class LLMProvider(ABC):
+    """Abstrakte Basis für LLM-Provider."""
+
+    def __init__(
+        self,
+        base_url: str,
+        default_model: str,
+        api_key: Optional[str] = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.default_model = default_model
+        self.api_key = api_key
+
+    @abstractmethod
+    def generate(
+        self,
+        prompt: str,
+        *,
+        system: str = "",
+        model: Optional[str] = None,
+        generation_options: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Generiere eine Textantwort für den gegebenen Prompt.
+
+        Args:
+            prompt: Der Eingabe-Text.
+            system: System-Prompt (optional).
+            model: Modellname (optional, überschreibt Default).
+            generation_options: Optionen wie ``max_tokens`` und ``temperature``.
+        """
+
+    def health_check(self) -> bool:
+        """Prüft, ob der Provider erreichbar ist."""
+        try:
+            self.generate(
+                "Antworte mit 'ok'.",
+                generation_options={
+                    "max_tokens": 5})
+            return True
+        except LLMError:
+            return False
+
+
+# ---------------------------------------------------------------------------
+#  Ollama-Provider (eigenes API-Format)
+# ---------------------------------------------------------------------------
+
+
+class OllamaProvider(LLMProvider):
+    """
+    Provider für Ollama (lokal).
+
+    API-Referenz: POST http://localhost:11434/api/generate
+    """
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        system: str = "",
+        model: Optional[str] = None,
+        generation_options: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        opts = generation_options or {}
+        url = f"{self.base_url}/api/generate"
+        payload: Dict[str, Any] = {
+            "model": model or self.default_model,
+            "prompt": prompt,
+            "stream": False,
+            "options": {
+                "temperature": opts.get("temperature", 0.3),
+                "num_predict": opts.get("max_tokens", 500),
+            },
+        }
+        if system:
+            payload["system"] = system
+
+        try:
+            # Explicit type hint for Pylance/static analysis
+            resp = requests.post(
+                url, json=payload, timeout=30)  # type: Response
+            resp.raise_for_status()
+            data = resp.json()
+            return data.get("response", "")
+        except requests.ConnectionError as exc:
+            raise LLMConnectionError(
+                f"Ollama nicht erreichbar unter {self.base_url}. "
+                f"Ist Ollama gestartet (Standard-Port 11434)? "
+                f"Details: {exc}"
+            ) from exc
+        except requests.Timeout as exc:
+            raise LLMTimeoutError(
+                "Ollama-Anfrage nach 30 Sekunden Timeout abgebrochen."
+            ) from exc
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "unbekannt"
+            body = exc.response.text[:300] if exc.response is not None else ""
+            raise LLMError(f"Ollama HTTP-Fehler {status}: {body}") from exc
+        except (KeyError, json.JSONDecodeError) as exc:
+            raise LLMError(
+                f"Unerwartete Antwort von Ollama: {exc}"
+            ) from exc
+
+
+# ---------------------------------------------------------------------------
+#  OpenAI-kompatible Provider (LM Studio, OpenRouter, …)
+# ---------------------------------------------------------------------------
+
+
+class OpenAICompatibleProvider(LLMProvider):
+    """
+    Provider für OpenAI-kompatible APIs.
+
+    Funktioniert mit:
+      - LM Studio (http://localhost:1234/v1)
+      - OpenRouter (https://openrouter.ai/api/v1)
+      - Jeder anderen OpenAI-kompatiblen API
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        default_model: str,
+        api_key: Optional[str] = None,
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> None:
+        super().__init__(base_url, default_model, api_key)
+        self.extra_headers = extra_headers or {}
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        system: str = "",
+        model: Optional[str] = None,
+        generation_options: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        opts = generation_options or {}
+        url = f"{self.base_url}/chat/completions"
+
+        messages: list[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        payload: Dict[str, Any] = {
+            "model": model or self.default_model,
+            "messages": messages,
+            "max_tokens": opts.get("max_tokens", 500),
+            "temperature": opts.get("temperature", 0.3),
+        }
+
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        headers.update(self.extra_headers)
+
+        try:
+            resp: Response = requests.post(
+                url, json=payload, headers=headers, timeout=30)
+            resp.raise_for_status()
+            data = resp.json()
+            return data["choices"][0]["message"]["content"]
+        except requests.ConnectionError as exc:
+            raise LLMConnectionError(
+                f"LLM-Provider nicht erreichbar unter {self.base_url}. "
+                f"Ist der Server gestartet? Details: {exc}"
+            ) from exc
+        except requests.Timeout as exc:
+            raise LLMTimeoutError(
+                "LLM-Anfrage nach 30 Sekunden Timeout abgebrochen."
+            ) from exc
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "unbekannt"
+            body = exc.response.text[:300] if exc.response is not None else ""
+            raise LLMError(f"LLM HTTP-Fehler {status}: {body}") from exc
+        except (KeyError, IndexError, json.JSONDecodeError) as exc:
+            raise LLMError(
+                f"Unerwartete Antwortstruktur vom LLM-Provider: {exc}"
+            ) from exc
+
+
+# ---------------------------------------------------------------------------
+#  Konfiguration laden
+# ---------------------------------------------------------------------------
+
+
+def load_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
+    """
+    Lädt die config.json aus dem Projektverzeichnis.
+
+    Args:
+        config_path: Alternativer Pfad. Standard: <dieses_modul>/config.json
+    """
+    if config_path is None:
+        config_path = CONFIG_PATH
+
+    if not config_path.exists():
+        logger.warning(
+            "Config-Datei nicht gefunden: %s – verwende Defaults.",
+            config_path)
+        return {}
+
+    try:
+        with open(config_path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except json.JSONDecodeError as exc:
+        logger.error("Ungültiges JSON in %s: %s", config_path, exc)
+        return {}
+
+
+def get_provider(
+    name: Optional[str] = None,
+    config_path: Optional[Path] = None,
+) -> LLMProvider:
+    """
+    Factory-Funktion: Gibt einen LLMProvider zurück.
+
+    Args:
+        name: Provider-Name ("ollama", "lmstudio", "openrouter").
+              Wenn None, wird der Default aus config.json verwendet.
+        config_path: Alternativer Pfad zur config.json.
+
+    Returns:
+        Instanz eines LLMProvider.
+
+    Raises:
+        ValueError: Bei unbekanntem Provider-Namen.
+    """
+    config = load_config(config_path)
+    llm_config = config.get("llm", {})
+
+    provider_name = name or llm_config.get("default_provider", "ollama")
+    provider_cfg = llm_config.get(provider_name, {})
+
+    base_url: str = provider_cfg.get("base_url", "http://localhost:11434")
+    default_model: str = provider_cfg.get("default_model", "llama3.2")
+
+    # SSRF-Guard: Validiere URL auch beim Lesen aus config.json
+    from mcp_server.security import validate_llm_url
+    ok, msg = validate_llm_url(base_url)
+    if not ok:
+        raise ValueError(f"Ungültige Base-URL in config.json: {msg}")
+
+    # API-Key: Priorität auf verschlüsseltem Wert in Config
+    api_key_raw: Optional[str] = provider_cfg.get("api_key")
+    api_key: Optional[str] = None
+
+    if api_key_raw:
+        # Versuche zu entschlüsseln. Wenn die Entschlüsselung fehlschlägt (z. B. weil der Schlüssel nicht verschlüsselt ist),
+        # verwende den rohen Wert als Fallback.
+        decrypted = secrets.decrypt(api_key_raw)
+        api_key = decrypted if decrypted else api_key_raw
+
+    api_key_env: Optional[str] = provider_cfg.get("api_key_env")
+    if api_key_env and not api_key:
+        api_key = os.environ.get(api_key_env)
+
+    if provider_name == "ollama":
+        return OllamaProvider(
+            base_url=base_url,
+            default_model=default_model,
+            api_key=api_key,
+        )
+
+    if provider_name in ("lmstudio", "openrouter"):
+        extra_headers: Dict[str, str] = {}
+        if provider_name == "openrouter":
+            extra_headers["HTTP-Referer"] = "https://github.com/semantik-mcp"
+            extra_headers["X-Title"] = "Semantik MCP Server"
+        return OpenAICompatibleProvider(
+            base_url=base_url,
+            default_model=default_model,
+            api_key=api_key,
+            extra_headers=extra_headers,
+        )
+
+    raise ValueError(
+        f"Unbekannter LLM-Provider: '{provider_name}'. "
+        f"Verfügbar: ollama, lmstudio, openrouter"
+    )

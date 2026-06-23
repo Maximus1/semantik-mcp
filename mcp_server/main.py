@@ -24,7 +24,7 @@ from mcp_server.mapping_engine import (
     MAPPINGS,
     PROTECTED,
     PROTECTED_PHRASES,
-    _refresh_global_mappings,
+    refresh_global_mappings,
     compare_versions,
     detect_language,
     extract_entities,
@@ -34,10 +34,10 @@ from mcp_server.mapping_engine import (
 from mcp_server.security import (
     MAX_DOKU_SIZE,
     MAX_INPUT_LENGTH,
-    _atomic_write_json,
-    _resolve_and_validate_path,
-    _safe_path,
-    _validate_input,
+    atomic_write_json,
+    resolve_and_validate_path,
+    safe_path,
+    validate_input,
     validate_llm_url,
 )
 from mcp.server.fastmcp import FastMCP
@@ -90,7 +90,6 @@ def _load_llm_config() -> None:
     if not config_path.exists():
         return
     try:
-        # _safe_path wird erst später definiert – hier direkt öffnen
         with open(config_path, encoding="utf-8") as fh:
             _raw_cfg: Any = json.load(fh)
         if not isinstance(_raw_cfg, dict):
@@ -98,15 +97,38 @@ def _load_llm_config() -> None:
         llm: Any = _raw_cfg.get("llm", {})
         if not isinstance(llm, dict):
             return
+        allowed_providers = {"ollama", "lmstudio", "openrouter"}
         if not LLM_PROVIDER:
-            LLM_PROVIDER = str(llm.get("default_provider", ""))
+            provider_name = str(llm.get("default_provider", ""))
+            if provider_name and provider_name not in allowed_providers:
+                logger.warning("Ungültiger Provider '%s' in config.json", provider_name)
+                LLM_PROVIDER = ""
+            else:
+                LLM_PROVIDER = provider_name
         provider_cfg: Any = llm.get(LLM_PROVIDER, {})
         if not isinstance(provider_cfg, dict):
             provider_cfg = {}
         if not LLM_BASE_URL:
-            LLM_BASE_URL = str(provider_cfg.get("base_url", ""))
+            raw_url = str(provider_cfg.get("base_url", ""))
+            if raw_url:
+                from mcp_server.security import validate_llm_url
+                ok, _ = validate_llm_url(raw_url)
+                if ok:
+                    LLM_BASE_URL = raw_url
+                else:
+                    logger.warning("Ungültige Base-URL '%s' für Provider '%s'", raw_url, LLM_PROVIDER)
+            else:
+                LLM_BASE_URL = ""
         if not LLM_MODEL:
-            LLM_MODEL = str(provider_cfg.get("default_model", ""))
+            raw_model = str(provider_cfg.get("default_model", ""))
+            if not raw_model or not raw_model.strip():
+                logger.warning("Leerer Modellname für Provider '%s'", LLM_PROVIDER)
+                LLM_MODEL = ""
+            elif len(raw_model) > 100:
+                logger.warning("Modellname zu lang für Provider '%s'", LLM_PROVIDER)
+                LLM_MODEL = ""
+            else:
+                LLM_MODEL = raw_model.strip()
         if not LLM_API_KEY:
             raw_key = str(provider_cfg.get("api_key", ""))
             decrypted = secrets.decrypt(raw_key) if raw_key else ""
@@ -137,7 +159,7 @@ TRACKER = WordFrequencyTracker(
     protected_phrases=PROTECTED_PHRASES,
     threshold=LEARNING_THRESHOLD,
     data_dir=ROOT_DIR,
-    on_mappings_changed=_refresh_global_mappings,
+    on_mappings_changed=refresh_global_mappings,
 )
 
 
@@ -234,7 +256,7 @@ def tool_map_text(
     Erkennt Varianten von Fachbegriffen und ersetzt sie durch den kanonischen Begriff.
     Gleichzeitig werden alle Wörter für das automatische Mapping-Lernen gezählt.
     """
-    _validate_input(text)
+    validate_input(text)
     TRACKER.record(text)
     result = map_text(text)
     return result
@@ -253,7 +275,7 @@ def tool_summarize_text(
 
     Wählt die wichtigsten Sätze basierend auf Term-Häufigkeit und Satzposition.
     """
-    _validate_input(text)
+    validate_input(text)
     TRACKER.record(text)
     return summarize_text(text, max_sentences)
 
@@ -264,8 +286,8 @@ def tool_compare_versions(
     text2: Annotated[str, Field(description="Der überarbeitete oder optimierte Text.")],
 ) -> str:
     """Vergleicht zwei Textversionen und zeigt Added, Removed und Unchanged."""
-    _validate_input(text1)
-    _validate_input(text2)
+    validate_input(text1)
+    validate_input(text2)
     TRACKER.record(text1)
     TRACKER.record(text2)
     return json.dumps(
@@ -283,7 +305,7 @@ def tool_extract_entities(
     )],
 ) -> str:
     """Extrahiert erkannte Fachbegriffe (Entities) aus dem Text."""
-    _validate_input(text)
+    validate_input(text)
     TRACKER.record(text)
     return json.dumps(extract_entities(text), ensure_ascii=False)
 
@@ -295,7 +317,7 @@ def tool_detect_language(
     )],
 ) -> str:
     """Erkennt die Sprache des Textes (de, en, oder unknown)."""
-    _validate_input(text)
+    validate_input(text)
     TRACKER.record(text)
     return json.dumps({"language": detect_language(text)})
 
@@ -342,7 +364,7 @@ def tool_translate_text(
     )] = "",
 ) -> str:
     """Übersetzt Text in die angegebene Zielsprache via Google Translate."""
-    _validate_input(text)
+    validate_input(text)
     TRACKER.record(text)
     return translate_text(text, target_lang)
 
@@ -422,7 +444,7 @@ def tool_configure(
     try:
         config: dict[str, Any] = {}
         if config_path.exists():
-            with open(_safe_path(ROOT_DIR, config_path.name), encoding="utf-8") as fh:
+            with open(safe_path(ROOT_DIR, config_path.name), encoding="utf-8") as fh:
                 config = json.load(fh)
 
         config["llm"] = {
@@ -433,7 +455,7 @@ def tool_configure(
                 "api_key": secrets.encrypt(api_key),
             },
         }
-        _atomic_write_json(config_path, config)
+        atomic_write_json(config_path, config)
 
         return json.dumps({
             "status": "ok",
@@ -577,11 +599,11 @@ def tool_save_llm_doku(
     Der Text wird automatisch mit Canonicals (*-PRÄFIX) komprimiert,
     um Tokens beim erneuten Lesen zu sparen. Text wird an bestehende Datei angehängt.
     """
-    _validate_input(text)
+    validate_input(text)
 
     # Sicherheitsprüfung: Pfadvalidierung mit Path Traversal- & Symlink-Schutz
     try:
-        doku_path = _resolve_and_validate_path(path, ALLOWED_DOC_DIRS)
+        doku_path = resolve_and_validate_path(path, ALLOWED_DOC_DIRS)
     except PermissionError as exc:
         return json.dumps({
             "status": "error",
@@ -677,7 +699,7 @@ def tool_expand_doku(
     """
     # Sicherheitsprüfung: Pfadvalidierung mit Path Traversal- & Symlink-Schutz
     try:
-        doku_path = _resolve_and_validate_path(path, ALLOWED_DOC_DIRS)
+        doku_path = resolve_and_validate_path(path, ALLOWED_DOC_DIRS)
     except PermissionError as exc:
         return json.dumps({
             "status": "error",
@@ -781,7 +803,7 @@ def tool_config_llm_doku(
     raw_doku_path = Path(path) / filename
 
     try:
-        doku_path = _resolve_and_validate_path(str(raw_doku_path), ALLOWED_DOC_DIRS)
+        doku_path = resolve_and_validate_path(str(raw_doku_path), ALLOWED_DOC_DIRS)
     except PermissionError as exc:
         return json.dumps({
             "status": "error",
@@ -799,7 +821,7 @@ def tool_config_llm_doku(
     try:
         config: dict[str, Any] = {}
         if config_path.exists():
-            with open(_safe_path(ROOT_DIR, config_path.name), encoding="utf-8") as fh:
+            with open(safe_path(ROOT_DIR, config_path.name), encoding="utf-8") as fh:
                 config = json.load(fh)
 
         config["llm_doku"] = {
@@ -807,7 +829,7 @@ def tool_config_llm_doku(
             "enabled": True
         }
 
-        _atomic_write_json(config_path, config)
+        atomic_write_json(config_path, config)
 
         return json.dumps({
             "status": "ok",

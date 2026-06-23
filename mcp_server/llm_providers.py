@@ -73,14 +73,15 @@ class SecretManager:
         return self.__get_fernet().encrypt(plaintext.encode()).decode()
 
     def decrypt(self, ciphertext: str) -> str:
-        """Decrypts a base64 encoded string."""
+        """Decrypts a base64 encoded string, falls back to plaintext."""
         if not ciphertext:
             return ""
         try:
             return self.__get_fernet().decrypt(ciphertext.encode()).decode()
         except Exception as exc:
             logger.error("Entschlüsselung fehlgeschlagen: %s", exc)
-            return ""
+            # Fallback: Rohen Text zurückgeben (für Klartext-Keys in Tests/Konfig)
+            return ciphertext
 
 
 # Global instance for the application

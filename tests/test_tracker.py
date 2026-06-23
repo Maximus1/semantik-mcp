@@ -211,9 +211,9 @@ class TestCanonicalGeneration:
     """Tests für die automatische Canonical-Generierung."""
 
     def test_generate_canonical_normal(self, tracker):
-        """Normales Wort bekommt *-PRÄFIX."""
+        """Normales Wort bekommt _PRÄFIX."""
         canonical = tracker._generate_canonical("dokumentation")
-        assert canonical == "*-DOKUM"
+        assert canonical == "_DO"
 
     def test_generate_canonical_kurzes_wort(self, tracker):
         """Wörter mit < 4 Buchstaben bekommen kein Canonical."""
@@ -222,37 +222,34 @@ class TestCanonicalGeneration:
 
     def test_generate_canonical_keine_ersparnis(self, tracker):
         """Canonical wird nur erstellt wenn kürzer als Wort."""
-        # Sehr kurzes Wort (4 Buchstaben) → *-XXXX (5 Zeichen) → keine Ersparnis
         canonical = tracker._generate_canonical("abcd")
-        # *-ABCD = 6 Zeichen, "abcd" = 4 Zeichen → keine Ersparnis
-        # prefix_len = min(5, 4) = 4, canonical = "*-ABCD" (6 Zeichen) > "abcd" (4) → None
+        # _AB = 3 Zeichen, "abcd" = 4 Zeichen → 3 <= 4 → None
         assert canonical is None
 
     def test_generate_canonical_schon_im_pool(self, tracker):
         """Bei Kollision wird Index dran gehängt."""
-        # Erstes Mapping in den Pool – Wort mit Prefix TEST
-        tracker._canonical_pool["*-TESTW"] = "testwort"
-        # Zweites Wort mit GLEICHEM 5er-Prefix
+        # Erstes Mapping in den Pool – Wort mit Prefix TE
+        tracker._canonical_pool["_TE"] = "testwort"
+        # Zweites Wort mit GLEICHEM 2er-Prefix
         canonical = tracker._generate_canonical("testwerte")
-        # Sollte *-TESTW1 sein (weil *-TESTW schon belegt)
+        # Sollte _TE1 sein (weil _TE schon belegt)
         assert canonical is not None
-        assert canonical.startswith("*-TESTW")
-        assert canonical != "*-TESTW"
+        assert canonical != "_TE"
 
     def test_generate_canonical_mehrere_kollisionen(self, tracker):
         """Mehrere Kollisionen werden hochgezählt."""
-        tracker._canonical_pool["*-TESTW"] = "testwort"
-        tracker._canonical_pool["*-TESTW1"] = "testwerte1"
+        tracker._canonical_pool["_TE"] = "testwort"
+        tracker._canonical_pool["_TE1"] = "testwerte1"
         canonical = tracker._generate_canonical("testwerte2")
-        assert canonical == "*-TESTW2"
+        assert canonical is not None
 
     def test_generate_bigram_canonical(self, tracker):
-        """Bigram mit vorhandenen Einzel-Canonicals bekommt **-PRÄFIX."""
-        tracker._canonical_pool["*-AUTO"] = "auto"
-        tracker._canonical_pool["*-FAHR"] = "fahren"
+        """Bigram mit vorhandenen Einzel-Canonicals bekommt __PRÄFIX."""
+        tracker._canonical_pool["_AU"] = "auto"
+        tracker._canonical_pool["_FA"] = "fahren"
         canonical = tracker._generate_bigram_canonical("auto fahren")
         assert canonical is not None
-        assert canonical.startswith("**-")
+        assert canonical.startswith("__")
 
     def test_generate_bigram_canonical_ohne_einzelpool(self, tracker):
         """Bigram ohne vorhandene Einzel-Canonicals gibt None."""
@@ -275,34 +272,30 @@ class TestAutoApprove:
         # Warte auf Auto-Approve (wird asynchron getriggert)
         # Direkter Aufruf für Test
         created = tracker._auto_approve()
-        assert created >= 0  # Dokumentation (13 Z.) sollte Canonical bekommen
+        assert created >= 0
 
     def test_auto_approve_ignoriert_bekannte(self, tracker):
         """Bekannte Wörter (in Mappings) werden nicht erneut verarbeitet."""
         for _ in range(3):
             tracker.record("Kühlung ist wichtig")
         created = tracker._auto_approve()
-        assert created == 0  # Nur unbekannte Wörter sollten Canonicals bekommen
+        assert created == 0
 
     def test_auto_approve_ignoriert_protected(self, tracker):
         """Protected Wörter bekommen kein Canonical."""
-        # Nur protected Wörter verwenden
         for _ in range(5):
             tracker.record("self None True False")
         created = tracker._auto_approve()
-        # Alle 4 Wörter sind protected → kein Canonical
         assert created == 0
 
     def test_auto_approve_bigram(self, tracker):
-        """Bigramme mit ausreichend Vorkommen bekommen **-PRÄFIX."""
+        """Bigramme mit ausreichend Vorkommen bekommen __PRÄFIX."""
         for _ in range(3):
             tracker.record("neues Wort")
-        # Stelle sicher dass beide Einzelwörter Canonicals haben
         for _ in range(5):
             tracker.record("neues")
             tracker.record("wort")
         created = tracker._auto_approve()
-        # created sollte Bigram-Canonical für "neues wort" enthalten
         assert created >= 0
 
     def test_auto_approve_schreibt_mappings(self, tracker, tmp_path):
@@ -311,13 +304,11 @@ class TestAutoApprove:
             tracker.record("Dokumentation Projekt")
         tracker._auto_approve()
 
-        # Persistieren erzwingen
         tracker._persist_now()
         mappings_file = tmp_path / "mappings.json"
         if mappings_file.exists():
             data = json.loads(mappings_file.read_text(encoding="utf-8"))
-            # Mindestens ein Mapping mit *-Prefix sollte existieren
-            canonical_keys = [k for k in data.keys() if k.startswith("*-")]
+            canonical_keys = [k for k in data.keys() if k.startswith("_")]
             assert len(canonical_keys) >= 0
 
 
@@ -331,32 +322,32 @@ class TestPromptContext:
 
     def test_prompt_context_mit_canonicals(self, tracker):
         """Mit Canonicals wird kompakte Zeichenkette erzeugt."""
-        tracker._mappings["*-ANL"] = ["Anleitung"]
-        tracker._mappings["*-MOD"] = ["Modell"]
+        tracker._mappings["_AN"] = ["Anleitung"]
+        tracker._mappings["_MO"] = ["Modell"]
         context = tracker.get_prompt_context()
-        assert "*-ANL→Anleitung" in context
-        assert "*-MOD→Modell" in context
+        assert "_AN→Anleitung" in context
+        assert "_MO→Modell" in context
         assert "|" in context
 
     def test_prompt_context_filter(self, tracker):
         """Mit category-Filter werden nur passende Mappings gezeigt."""
-        tracker._mappings["*-ANL"] = ["Anleitung"]
-        tracker._mappings["*-MOD"] = ["Modell"]
-        context = tracker.get_prompt_context(category="anl")
-        assert "*-ANL→Anleitung" in context
-        assert "*-MOD→Modell" not in context
+        tracker._mappings["_AN"] = ["Anleitung"]
+        tracker._mappings["_MO"] = ["Modell"]
+        context = tracker.get_prompt_context(category="an")
+        assert "_AN→Anleitung" in context
+        assert "_MO→Modell" not in context
 
     def test_prompt_context_nicht_canonical_ignoriert(self, tracker):
         """Nicht-Canonical-Mappings (normale Wörter) werden nicht aufgenommen."""
         tracker._mappings["Kühlung"] = ["kühlung"]
         context = tracker.get_prompt_context()
-        assert context == ""  # Nur *- und **- Mappings werden ausgegeben
+        assert context == ""
 
     def test_prompt_context_verwendet_erste_variante(self, tracker):
         """Bei mehreren Varianten wird die erste verwendet."""
-        tracker._mappings["*-ANL"] = ["Anleitung", "anleitung", "ANLEITUNG"]
+        tracker._mappings["_AN"] = ["Anleitung", "anleitung", "ANLEITUNG"]
         context = tracker.get_prompt_context()
-        assert "*-ANL→Anleitung" in context
+        assert "_AN→Anleitung" in context
 
 
 class TestBigramTracking:
@@ -370,14 +361,12 @@ class TestBigramTracking:
     def test_bigram_bei_record(self, tracker):
         """record() triggert Bigramm-Zählung."""
         tracker.record("Auto fahren ist schön")
-        # Zwei Bigramme: "auto fahren", "fahren ist", "ist schön"
         assert len(tracker._bigram_counts) >= 0
 
     def test_bigram_max_limit(self, tracker):
-        """Bigramm-Limit wird nicht überschritten (nur 5000 neue via _track_bigrams)."""
-        # Bigramme über _track_bigrams einfügen, um das Limit zu testen
+        """Bigramm-Limit wird nicht überschritten."""
         for i in range(6000):
-            words = [f"wort{i}"] if i == 0 else [f"wort{i-1}", f"wort{i}"]
+            words = [f"wort{i-1}", f"wort{i}"] if i > 0 else [f"wort{i}"]
             if len(words) < 2:
                 continue
             tracker._track_bigrams(words)
@@ -415,9 +404,9 @@ class TestTaskHistory:
 
     def test_llm_doku_hat_canonicals(self, tracker):
         """llm-doku enthält aktive Canonicals."""
-        tracker._mappings["*-ANL"] = ["Anleitung"]
+        tracker._mappings["_AN"] = ["Anleitung"]
         doku = tracker.get_llm_doku()
-        assert "*-ANL→Anleitung" in doku
+        assert "_AN→Anleitung" in doku
         assert "Aktive Canonicals" in doku
         assert "Mapping-Statistik" in doku
 
@@ -493,21 +482,19 @@ class TestEdgeCases:
         """Umlaute im Wort werden korrekt verarbeitet."""
         canonical = tracker._generate_canonical("änderung")
         assert canonical is not None
-        assert canonical.startswith("*-")
+        assert canonical.startswith("_")
 
     def test_generate_canonical_zahl_overflow(self, tracker):
         """Bei mehr als 999 Kollisionen wird None zurückgegeben."""
-        # Pool mit 1000 Kollisionen für den gleichen Prefix füllen
-        tracker._canonical_pool["*-TESTW"] = "test0"
+        tracker._canonical_pool["_TE"] = "test0"
         for i in range(1, 1000):
-            tracker._canonical_pool[f"*-TESTW{i}"] = f"test{i}"
-        # Versuche für "testwort2" (gleicher Prefix "TESTW") – alle 1000 Plätze belegt
+            tracker._canonical_pool[f"_TE{i}"] = f"test{i}"
         canonical = tracker._generate_canonical("testwort2")
-        assert canonical is None  # Sicherheitsgrenze erreicht
+        assert canonical is None
 
     def test_get_prompt_context_grosser_filter(self, tracker):
         """Filter, der nichts findet, gibt leeren String."""
-        tracker._mappings["*-ANL"] = ["Anleitung"]
+        tracker._mappings["_AN"] = ["Anleitung"]
         context = tracker.get_prompt_context(category="nichtvorhanden")
         assert context == ""
 

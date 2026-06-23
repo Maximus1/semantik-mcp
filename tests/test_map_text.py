@@ -21,7 +21,7 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 # Importiere die zu testenden Funktionen aus dem echten Server
-from mcp_server.main import (  # noqa: E402
+from mcp_server.mapping_engine import (  # noqa: E402
     _build_reverse,
     _normalize_term,
 )
@@ -96,7 +96,7 @@ class TestNormalizeTerm:
     def test_case_insensitive_lookup(self):
         """Groß-/Kleinschreibung wird ignoriert beim Lookup."""
         # Bekanntes Mapping: "Kühlung" ist eine Variante von "Kühlung"
-        from mcp_server.main import REVERSE
+        from mcp_server.mapping_engine import REVERSE
         # Da mappings.json geladen wurde, sollte REVERSE befüllt sein
         assert isinstance(REVERSE, dict)
 
@@ -153,13 +153,17 @@ class TestMappingsJsonFormat:
                 assert len(variants) >= 1
 
     def test_kanonischer_name_ist_in_varianten(self):
-        """Der kanonische Name sollte immer in seinen Varianten enthalten sein."""
+        """Der kanonische Name sollte immer in seinen Varianten enthalten sein.
+        
+        Bei _-* und __-* Canonicals (neues Format) ist der kanonische Name
+        ein generischer Prefix, kein deutsches Wort - diese werden übersprungen.
+        """
         mappings_path = PROJECT_DIR / "mappings.json"
         if mappings_path.exists():
             data = json.loads(mappings_path.read_text(encoding="utf-8"))
             for canonical, variants in data.items():
-                # Canonicals (*-PRÄFIX) haben eine andere Semantik – überspringen
-                if canonical.startswith(("*-", "**-")):
+                # Canonicals (*-PRÄFIX und _-* / __-* Format) haben eine andere Semantik
+                if canonical.startswith(("*-", "**-", "_", "__")):
                     continue
                 # Der kanonische Name sollte (in einer Schreibweise) enthalten sein
                 if isinstance(variants, list):

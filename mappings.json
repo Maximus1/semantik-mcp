@@ -1,101 +1,554 @@
 {
-  "*-COOLD": [
-    "cooldown"
-  ],
-  "*-SORTI": [
-    "sortierung"
-  ],
-  "*-STÜND": [
-    "stündlichen"
-  ],
-  "*-KONTI": [
-    "kontingent"
-  ],
-  "*-ÜBERW": [
-    "überwachung"
-  ],
-  "*-EINGA": [
-    "eingabeformular"
-  ],
-  "*-FEHLE": [
-    "fehlermeldung"
-  ],
-  "*-WARTE": [
-    "wartezeit"
-  ],
-  "*-OPENR": [
-    "openrouter"
-  ],
-  "*-KOSTE": [
-    "kostenlos"
-  ],
-  "*-GUTHA": [
-    "guthaben"
-  ],
-  "*-PROVI": [
-    "provider"
-  ],
-  "*-LLAMA": [
+  "_CO": [
+    "cooldown",
+    "sortierung",
+    "stündlichen",
+    "kontingent",
+    "überwachung",
+    "eingabeformular",
+    "wartezeit",
+    "openrouter",
+    "kostenlos",
+    "guthaben",
+    "provider",
     "llamafile"
   ],
-  "**-STKO": [
-    "stündlichen kontingent"
-  ],
-  "**-KOÜB": [
-    "kontingent überwachung"
-  ],
-  "**-FEWA": [
-    "fehlermeldung wartezeit"
-  ],
-  "**-OPKO": [
-    "openrouter kostenlos"
-  ],
-  "**-KOGU": [
+  "__ST": [
+    "stündlichen kontingent",
+    "kontingent überwachung",
+    "wartezeit cooldown",
+    "openrouter kostenlos",
     "kostenlos guthaben"
   ],
-  "*-KONZI": [
-    "konzipierte"
-  ],
-  "*-STRUK": [
-    "strukturiertes"
-  ],
-  "*-ENDPU": [
-    "endpunkt"
-  ],
-  "*-FEHLE1": [
-    "fehlerbehandlung"
-  ],
-  "*-AUTOS": [
-    "autostart"
-  ],
-  "*-MINIM": [
-    "minimize"
-  ],
-  "*-VERBI": [
-    "verbindung"
-  ],
-  "*-FORTS": [
-    "fortschrittsbalken"
-  ],
-  "*-COUNT": [
+  "_KO": [
+    "konzipierte",
+    "strukturiertes",
+    "endpunkt",
+    "fehlerbehandlung",
+    "autostart",
+    "minimize",
+    "verbindung",
+    "fortschrittsbalken",
     "countdown"
   ],
-  "**-KOST": [
-    "konzipierte strukturiertes"
-  ],
-  "**-WACO": [
-    "wartezeit cooldown"
-  ],
-  "**-ENOP": [
-    "endpunkt openrouter"
-  ],
-  "**-AUMI": [
-    "autostart minimize"
-  ],
-  "**-SOCO": [
-    "sortierung cooldown"
-  ],
-  "**-COCO": [
+  "__KO": [
+    "konzipierte strukturiertes",
+    "wartezeit cooldown",
+    "endpunkt openrouter",
+    "autostart minimize",
+    "sortierung cooldown",
     "cooldown countdown"
+  ],
+  "_SE": [
+    "securitycur"
+  ],
+  "_KE": [
+    "keine"
+  ],
+  "_CA": [
+    "callable"
+  ],
+  "_TE": [
+    "tests",
+    "tempfile",
+    "teilweise"
+  ],
+  "_PR": [
+    "problemeäfix"
+  ],
+  "_EI": [
+    "eingabe",
+    "eingeführt"
+  ],
+  "_ER": [
+    "ergebnis",
+    "erstellt",
+    "erkennt",
+    "erkennung",
+    "ergänzt",
+    "erweiterte",
+    "ersparnis"
+  ],
+  "_FI": [
+    "filelock",
+    "fixes"
+  ],
+  "_TR": [
+    "tracker",
+    "traversal"
+  ],
+  "_FE": [
+    "fehlermeldungen"
+  ],
+  "_AU": [
+    "audit",
+    "aktualisiert",
+    "aufteilung",
+    "anweisung"
+  ],
+  "_JE": [
+    "jetzt"
+  ],
+  "_DA": [
+    "datei"
+  ],
+  "_RE": [
+    "reportunknownvariabletype"
+  ],
+  "_PA": [
+    "passed"
+  ],
+  "_VA": [
+    "validierung",
+    "validiert"
+  ],
+  "_CO1": [
+    "condition"
+  ],
+  "_ST": [
+    "statt",
+    "stabilitäts"
+  ],
+  "_ST1": [
+    "stabilitäts"
+  ],
+  "_ST2": [
+    "strikt"
+  ],
+  "_ST3": [
+    "state"
+  ],
+  "_ST4": [
+    "stoppwort"
+  ],
+  "_TR1": [
+    "traversal"
+  ],
+  "_BE": [
+    "beheben"
+  ],
+  "_NU": [
+    "nutzt"
+  ],
+  "_NE": [
+    "neuen"
+  ],
+  "_MU": [
+    "multi"
+  ],
+  "_RE1": [
+    "reportunknownargumenttype"
+  ],
+  "_RE2": [
+    "reverse"
+  ],
+  "_RE3": [
+    "resolve"
+  ],
+  "_RE4": [
+    "realpath"
+  ],
+  "_RE5": [
+    "requirements"
+  ],
+  "_RE6": [
+    "relativer"
+  ],
+  "_RE7": [
+    "redundanz"
+  ],
+  "_AN": [
+    "analyse",
+    "angepasst",
+    "anweisung"
+  ],
+  "_ER1": [
+    "erstellt"
+  ],
+  "_ER2": [
+    "erkennt"
+  ],
+  "_ER3": [
+    "erkennung"
+  ],
+  "_ER4": [
+    "ergänzt"
+  ],
+  "_ER5": [
+    "erweiterte"
+  ],
+  "_ER6": [
+    "ersparnis"
+  ],
+  "_KR": [
+    "kritische",
+    "kritischen",
+    "kritischer",
+    "kritisches"
+  ],
+  "_MO": [
+    "module"
+  ],
+  "_EN": [
+    "entfernt"
+  ],
+  "_NI": [
+    "nicht"
+  ],
+  "_SY": [
+    "system"
+  ],
+  "_SE1": [
+    "semantik"
+  ],
+  "_SE2": [
+    "server"
+  ],
+  "_SE3": [
+    "secret"
+  ],
+  "_SE4": [
+    "servers"
+  ],
+  "_SE5": [
+    "secrets"
+  ],
+  "_LI": [
+    "limit"
+  ],
+  "_TH": [
+    "thread"
+  ],
+  "_TH1": [
+    "theater"
+  ],
+  "_SA": [
+    "safety"
+  ],
+  "_WR": [
+    "write"
+  ],
+  "_DU": [
+    "durch"
+  ],
+  "_GA": [
+    "ganzheitliches"
+  ],
+  "_AK": [
+    "aktualisiert"
+  ],
+  "_FA": [
+    "fallback"
+  ],
+  "_SC": [
+    "schreiben"
+  ],
+  "_SC1": [
+    "schutz"
+  ],
+  "_SC2": [
+    "schützt"
+  ],
+  "_SC3": [
+    "schreiboperationen"
+  ],
+  "_AP": [
+    "approve",
+    "append"
+  ],
+  "_GU": [
+    "guard"
+  ],
+  "_WH": [
+    "whitelist"
+  ],
+  "_WH1": [
+    "whitespace"
+  ],
+  "_KA": [
+    "kandidaten"
+  ],
+  "_GE": [
+    "generiert",
+    "gefixt",
+    "gesendet"
+  ],
+  "_WU": [
+    "wurde"
+  ],
+  "_ZE": [
+    "zeichen"
+  ],
+  "_ZE1": [
+    "zentrale"
+  ],
+  "_ZE2": [
+    "zeile"
+  ],
+  "_ZE3": [
+    "zeilen"
+  ],
+  "_BU": [
+    "buchstaben"
+  ],
+  "_CL": [
+    "clinerules"
+  ],
+  "_CI": [
+    "ciphertext"
+  ],
+  "_DE": [
+    "decrypt",
+    "decrypted",
+    "decryption"
+  ],
+  "_WÖ": [
+    "wörter"
+  ],
+  "_WE": [
+    "werden"
+  ],
+  "_FE1": [
+    "fehler"
+  ],
+  "_BE1": [
+    "bereinigt"
+  ],
+  "_BE2": [
+    "bestanden"
+  ],
+  "_BE3": [
+    "bereits"
+  ],
+  "_BE4": [
+    "begrenzt"
+  ],
+  "_BE5": [
+    "begriffe"
+  ],
+  "_BE6": [
+    "beschreibt"
+  ],
+  "_AN1": [
+    "anweisung"
+  ],
+  "_AR": [
+    "architektur"
+  ],
+  "_PE": [
+    "performance",
+    "permissionerror"
+  ],
+  "_DO": [
+    "dokumentation",
+    "docstring"
+  ],
+  "_PH": [
+    "phrasenschutz"
+  ],
+  "_FI1": [
+    "fixes"
+  ],
+  "_VA1": [
+    "validiert"
+  ],
+  "_AT": [
+    "atomares",
+    "atomar",
+    "atomare"
+  ],
+  "_AT1": [
+    "atomar"
+  ],
+  "_AT2": [
+    "atomare"
+  ],
+  "_AB": [
+    "abhängigkeit"
+  ],
+  "_SP": [
+    "sprint"
+  ],
+  "_SP1": [
+    "sprachen"
+  ],
+  "_EF": [
+    "effects"
+  ],
+  "_LA": [
+    "lateinische",
+    "lateinisch"
+  ],
+  "_IM": [
+    "implementiert"
+  ],
+  "_DI": [
+    "diskrepanzen"
+  ],
+  "_BO": [
+    "bonus"
+  ],
+  "_MI": [
+    "mixed"
+  ],
+  "_LO": [
+    "loesung"
+  ],
+  "_EL": [
+    "eliminiert"
+  ],
+  "_EX": [
+    "extrem"
+  ],
+  "_HA": [
+    "handling"
+  ],
+  "_OP": [
+    "optimiert",
+    "operationen"
+  ],
+  "_OP1": [
+    "operationen"
+  ],
+  "_AK1": [
+    "aktuelle"
+  ],
+  "_KO1": [
+    "kollisionsindex",
+    "korrekturen",
+    "korrekt"
+  ],
+  "_KO2": [
+    "korrekt"
+  ],
+  "_KO3": [
+    "konfiguration"
+  ],
+  "_ZU": [
+    "zurueck",
+    "zurück"
+  ],
+  "_AN2": [
+    "angepasst"
+  ],
+  "_CA2": [
+    "cache"
+  ],
+  "_GE2": [
+    "gesendet"
+  ],
+  "_DE2": [
+    "decryption"
+  ],
+  "_EI1": [
+    "eingeführt"
+  ],
+  "_LO1": [
+    "lokaler"
+  ],
+  "_UR": [
+    "ursache"
+  ],
+  "_ZU1": [
+    "zurück"
+  ],
+  "_SI1": [
+    "sicherheitsproblem"
+  ],
+  "_FE2": [
+    "fehlgeschlagener"
+  ],
+  "_CO2": [
+    "commit"
+  ],
+  "_VE": [
+    "verschlüsselung"
+  ],
+  "_VE1": [
+    "verzeichnis"
+  ],
+  "_FO": [
+    "format"
+  ],
+  "_PR3": [
+    "prefix"
+  ],
+  "_LA2": [
+    "laden"
+  ],
+  "_EN1": [
+    "enthält"
+  ],
+  "_AU1": [
+    "aufteilung"
+  ],
+  "_SY1": [
+    "syntax"
+  ],
+  "_IN": [
+    "inkonsistenz"
+  ],
+  "_GI": [
+    "gitignore"
+  ],
+  "_GI1": [
+    "github"
+  ],
+  "_PY": [
+    "pylint"
+  ],
+  "_PY1": [
+    "pylance"
+  ],
+  "_DI1": [
+    "dichte"
+  ],
+  "_GE1": [
+    "gefixt"
+  ],
+  "_KR1": [
+    "kritischen"
+  ],
+  "_AP1": [
+    "append"
+  ],
+  "_DU1": [
+    "durchlauf"
+  ],
+  "__PK": [
+    "probleme keine"
+  ],
+  "__TP": [
+    "tests passed"
+  ],
+  "__SR": [
+    "stabilitäts refactoring"
+  ],
+  "__CK": [
+    "canonicals keine"
+  ],
+  "__KN": [
+    "keine neuen"
+  ],
+  "__NP": [
+    "neuen probleme"
+  ],
+  "__TS": [
+    "thread safety"
+  ],
+  "__VP": [
+    "validierung probleme"
+  ],
+  "__TB": [
+    "tests bestanden"
+  ],
+  "_PR1": [
+    "problemeovi"
+  ],
+  "_WO": [
+    "wordfrequencytracker"
+  ],
+  "_TI": [
+    "tiktoken"
   ]
 }

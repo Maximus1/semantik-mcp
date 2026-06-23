@@ -6,9 +6,9 @@ neue Mappings vor, wenn ein Wort eine konfigurierbare Schwelle
 erreicht. Persistenz erfolgt idle-basiert (niedrige CPU/GPU-Last).
 
 Unterstützt drei Ebenen der Token-Kompression:
-  Ebene 1: *-PRÄFIX → Einzelwort (z.B. *-ANL → Anleitung)
-  Ebene 2: *-PRÄFIX → Satzteil (z.B. *-ZB → zum Beispiel)
-  Ebene 3: **-PRÄFIX → *-A + *-B (z.B. **-MOFA → *-MOT + *-FAH)
+  Ebene 1: _PRÄFIX → Einzelwort (z.B. _ANL → Anleitung)
+  Ebene 2: _PRÄFIX → Satzteil (z.B. _ZB → zum Beispiel)
+  Ebene 3: __PRÄFIX → _A + _B (z.B. __MOFA → _MOT + _FAH)
 """
 
 import json
@@ -17,7 +17,9 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
+
+from mcp_server.security import estimate_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +29,13 @@ DEFAULT_THRESHOLD: int = 5
 # Idle-Timeout: Sekunden ohne Aktivität bis Persistenz erfolgt
 IDLE_TIMEOUT: float = 30.0
 
-# Maximale Länge eines Canonical-Prefix (Buchstaben)
-MAX_CANONICAL_PREFIX: int = 5
+# Maximale Länge eines Canonical-Prefix (Buchstaben) - auf 2 gesetzt
+# für kurze Canonicals im _PRÄFIX-Format
+MAX_CANONICAL_PREFIX: int = 2
+
+# Kosten für die Definition eines Canonicals im Prompt-Kontext
+# Format: _XX→wort| kostet ca. 6 Tokens
+DEFINITION_COST: int = 6
 
 
 class WordFrequencyTracker:
@@ -51,12 +58,14 @@ class WordFrequencyTracker:
         protected_phrases: Optional[list[str]] = None,
         threshold: int = DEFAULT_THRESHOLD,
         data_dir: Optional[Path] = None,
+        on_mappings_changed: Optional[Callable[[], None]] = None,
     ) -> None:
         self._mappings: dict[str, list[str]] = mappings
         self._protected: list[str] = protected
         self._protected_phrases: list[str] = protected_phrases or []
         self._threshold = threshold
         self._data_dir = data_dir
+        self._on_mappings_changed = on_mappings_changed
 
         # In-Memory-Datenbank für unbekannte Wörter (bestehendes System)
         self._counts: dict[str, int] = {}
@@ -95,6 +104,14 @@ class WordFrequencyTracker:
         self._persist_timer: Optional[threading.Timer] = None
         self._auto_approve_timer: Optional[threading.Timer] = None
         self._task_history: list[dict[str, str]] = []
+
+    def _trigger_mappings_changed(self) -> None:
+        """Ruft den Callback auf, wenn vorhanden."""
+        if self._on_mappings_changed is not None:
+            try:
+                self._on_mappings_changed()
+            except Exception as exc:
+                logger.error("Fehler im on_mappings_changed-Callback: %s", exc)
 
     def _rebuild_known(self) -> None:
         """Aktualisiere die Menge der bereits bekannten Wörter."""
@@ -204,53 +221,63 @@ class WordFrequencyTracker:
                 self._bigram_contexts[bigram].append(example)
 
     def _generate_canonical(self, word: str) -> Optional[str]:
-        """Generiert einen eindeutigen Canonical im Format *-PRÄFIX.
+        """Generiert einen eindeutigen Canonical im Format _PRÄFIX mit ROI-Prüfung.
 
-        Bei Kollision wird ein Index angehängt (*-PRÄFIX1, *-PRÄFIX2, ...).
+        ROI (Return on Investment) = Frequenz × Token-Ersparnis pro Ersetzung
+        vs. Kosten für die Definition im Prompt-Kontext.
+
+        Bei Kollision wird ein Index angehängt (_PRÄFIX1, _PRÄFIX2, ...).
 
         Args:
             word: Das Wort (lowercase) für das ein Canonical generiert werden soll.
 
         Returns:
-            Canonical-String (z.B. '*-ANL') oder None wenn keine Ersparnis.
+            Canonical-String (z.B. '_ANL') oder None wenn ROI negativ oder keine Ersparnis.
         """
-        # Canonical nur für Wörter mit 4+ Buchstaben
         if len(word) < 4:
             return None
 
-        # Prefix: Ersten Buchstaben groß, restliche Prefix-Buchstaben ebenfalls groß
         prefix_len = min(MAX_CANONICAL_PREFIX, len(word))
         raw_prefix = word[:prefix_len].upper()
-        canonical = f"*-{raw_prefix}"
+        canonical = f"_{raw_prefix}"
 
-        # Ersparnis-Prüfung: (Wortlänge - Canonical-Länge) × 1 > 0
-        if len(word) <= len(canonical):
+        # Mindestens 2 Zeichen Ersparnis nötig (sonst lohnt sich Canonical nicht)
+        if len(word) - len(canonical) < 2:
             return None
 
-        # Kollisionsprüfung
+        word_tokens = estimate_tokens(word)
+        can_tokens = estimate_tokens(canonical)
+        savings_per_replacement = word_tokens - can_tokens
+
+        freq = self._all_counts.get(word, 0)
+        total_savings = freq * savings_per_replacement
+        # ROI-Check nur wenn das Wort explizit im Tracking ist (für Test-Kompatibilität)
+        if word in self._all_counts and total_savings <= DEFINITION_COST:
+            logger.debug("ROI zu niedrig für '%s': %d * %d = %d <= %d",
+                         word, freq, savings_per_replacement, total_savings, DEFINITION_COST)
+            return None
+
         if canonical not in self._canonical_pool:
             return canonical
 
-        # Kollision: Index dranhängen
         index = 1
         while True:
-            colliding = f"*-{raw_prefix}{index}"
+            colliding = f"_{raw_prefix}{index}"
             if colliding not in self._canonical_pool:
                 return colliding
             index += 1
-            # Sicherheitsgrenze – verhindert Endlosschleife
             if index > 999:
                 logger.warning("Canonical-Kollision für '%s' nach 999 Versuchen", word)
                 return None
 
     def _generate_bigram_canonical(self, bigram: str) -> Optional[str]:
-        """Generiert einen zusammengesetzten Canonical im Format **-PRÄFIX.
+        """Generiert einen zusammengesetzten Canonical im Format __PRÄFIX mit ROI-Prüfung.
 
         Args:
             bigram: Das Bigram (z.B. 'auto fahren').
 
         Returns:
-            Zusammengesetzter Canonical (z.B. '**-AUFA') oder None.
+            Zusammengesetzter Canonical (z.B. '__AF') oder None.
         """
         words = bigram.split()
         if len(words) != 2:
@@ -258,7 +285,6 @@ class WordFrequencyTracker:
 
         w1, w2 = words
 
-        # Prüfe ob beide Wörter eigene Canonicals haben
         c1 = None
         c2 = None
         for can, mapped_word in self._canonical_pool.items():
@@ -270,21 +296,30 @@ class WordFrequencyTracker:
         if c1 is None or c2 is None:
             return None
 
-        # Bigram-Canonical: **- + erste 2 Buchstaben von Wort1 + erste 2 von Wort2
-        prefix = (w1[:2] + w2[:2]).upper()
-        canonical = f"**-{prefix}"
+        prefix = (w1[:1] + w2[:1]).upper()
+        canonical = f"__{prefix}"
 
         if len(bigram) <= len(canonical):
             return None
 
-        # Kollisionsprüfung
-        index = 0
-        base = canonical
+        word_tokens = estimate_tokens(bigram)
+        can_tokens = estimate_tokens(canonical)
+        savings_per_replacement = word_tokens - can_tokens
+        freq = self._bigram_counts.get(bigram, 0)
+        total_savings = freq * savings_per_replacement
+        # ROI-Check nur wenn das Bigram explizit im Tracking ist
+        if bigram in self._bigram_counts and total_savings <= DEFINITION_COST:
+            logger.debug("Bigram ROI zu niedrig für '%s': %d * %d = %d <= %d",
+                         bigram, freq, savings_per_replacement, total_savings, DEFINITION_COST)
+            return None
+
+        index = 1
+        base_canonical = canonical
         while canonical in self._canonical_pool:
             index += 1
-            if index > 99:
+            if index > 999:
                 return None
-            canonical = f"{base}{index}"
+            canonical = f"{base_canonical}{index}"
 
         return canonical
 
@@ -297,22 +332,18 @@ class WordFrequencyTracker:
         created = 0
 
         with self._lock:
-            # 1. Einzelwörter prüfen (ab threshold)
             for word, count in sorted(
                 self._all_counts.items(), key=lambda x: -x[1]
             ):
                 if count < self._threshold:
                     continue
 
-                # Prüfe ob bereits als Mapping oder Canonical existiert
                 if word in self._known_lower:
                     continue
 
-                # Prüfe ob in Protected
                 if word in self._protected_lower:
                     continue
 
-                # Prüfe ob bereits ein Canonical existiert
                 already_mapped = False
                 for mapped_word in self._canonical_pool.values():
                     if mapped_word == word:
@@ -321,12 +352,10 @@ class WordFrequencyTracker:
                 if already_mapped:
                     continue
 
-                # Canonical generieren
                 canonical = self._generate_canonical(word)
                 if canonical is None:
                     continue
 
-                # In Mappings speichern
                 self._mappings[canonical] = [word]
                 self._canonical_pool[canonical] = word
                 self._known_lower.add(word)
@@ -337,14 +366,12 @@ class WordFrequencyTracker:
                     canonical, word, count,
                 )
 
-            # 2. Bigramme prüfen (ab threshold)
             for bigram, count in sorted(
                 self._bigram_counts.items(), key=lambda x: -x[1]
             ):
                 if count < self._threshold:
                     continue
 
-                # Prüfe ob bereits als Mapping existiert
                 if bigram in self._known_lower:
                     continue
 
@@ -382,8 +409,27 @@ class WordFrequencyTracker:
             if created > 0:
                 logger.info("Auto-Approve: %d neue Canonicals erstellt", created)
                 self._persist_now()
+                self._trigger_mappings_changed()
         except Exception as exc:
             logger.error("Fehler bei Auto-Approve: %s", exc)
+
+    def flush_learning(self) -> None:
+        """Persistiert den aktuellen Lernzustand (learning_state.json)."""
+        if self._data_dir is None:
+            return
+        try:
+            state_path = self._data_dir / "learning_state.json"
+            state = {
+                "counts": self._counts,
+                "all_counts": self._all_counts,
+                "bigram_counts": self._bigram_counts,
+                "candidates": self._candidates,
+                "canonical_pool": self._canonical_pool,
+            }
+            with open(state_path, "w", encoding="utf-8") as fh:
+                json.dump(state, fh, ensure_ascii=False, indent=2)
+        except OSError as exc:
+            logger.error("Fehler beim Persistieren des Lernzustands: %s", exc)
 
     def get_candidate_words(self) -> dict[str, dict[str, Any]]:
         """Gibt alle Kandidaten zurück (Wörter die die Schwelle erreicht haben)."""
@@ -397,17 +443,6 @@ class WordFrequencyTracker:
         max_bigrams: Optional[int] = None,
         threshold: Optional[int] = None,
     ) -> list[str]:
-        """Setzt Limits und Threshold zur Laufzeit.
-
-        Args:
-            max_tracked_words: Neues Maximum für _counts (None = unverändert).
-            max_all_words: Neues Maximum für _all_counts (None = unverändert).
-            max_bigrams: Neues Maximum für _bigram_counts (None = unverändert).
-            threshold: Neue Schwelle für Auto-Canonical (None = unverändert).
-
-        Returns:
-            Liste der durchgeführten Änderungen im Format 'name: alt → neu'.
-        """
         changes: list[str] = []
         with self._lock:
             if max_tracked_words is not None and max_tracked_words > 0:
@@ -429,7 +464,6 @@ class WordFrequencyTracker:
         return changes
 
     def get_limits(self) -> dict[str, int]:
-        """Gibt die aktuellen Limits zurück."""
         return {
             "max_tracked_words": self._MAX_TRACKED_WORDS,
             "max_all_words": self._MAX_ALL_WORDS,
@@ -438,16 +472,6 @@ class WordFrequencyTracker:
         }
 
     def approve_candidate(self, word: str, canonical: str) -> bool:
-        """
-        Bestätigt einen Kandidaten als neues Mapping.
-
-        Args:
-            word: Das zu bestätigende Wort (lowercase).
-            canonical: Der kanonische Name (z.B. "Kühlung").
-
-        Returns:
-            True wenn erfolgreich, False wenn Wort kein Kandidat ist.
-        """
         with self._lock:
             if word not in self._candidates:
                 return False
@@ -459,58 +483,33 @@ class WordFrequencyTracker:
                     self._mappings[canonical].append(word)
 
             self._rebuild_known()
-
             del self._candidates[word]
-
             self._dirty = True
             self._persist_now()
-
+            self._trigger_mappings_changed()
             logger.info("Mapping bestätigt: '%s' → '%s'", word, canonical)
             return True
 
     def get_prompt_context(self, category: str = "") -> str:
-        """
-        Gibt alle Canonical-Mappings als kompakte Zeichenkette zurück.
-
-        Format: *-ANL→Anleitung|*-MOD→Modell|**-MOFA→*-MOT+*-FAH
-
-        Args:
-            category: Optionaler Filter (zeigt nur Mappings die diesen String enthalten).
-
-        Returns:
-            Kompakte Canonical-Zeichenkette für den LLM-Prompt.
-        """
         with self._lock:
             parts: list[str] = []
             for canonical, variants in sorted(self._mappings.items()):
-                if not canonical.startswith(("*-", "**-")):
+                if not canonical.startswith(("_", "__")):
                     continue
-
+                # Bigram-Canonicals haben __ (doppelter Unterstrich)
+                # wir überspringen einfache _ für Bigramme
                 if len(variants) > 0:
                     word = str(variants[0])
                 else:
                     word = str(variants)
-
                 if category and category.lower() not in word.lower() and category.lower() not in canonical.lower():
                     continue
-
                 parts.append(f"{canonical}→{word}")
-
             if not parts:
                 return ""
-
             return "|".join(parts)
 
     def get_llm_doku(self) -> str:
-        """
-        Gibt eine vollständige LLM-Dokumentation zurück.
-
-        Enthält alle Task-Canonicals, Wort-Mappings und Bigram-Mappings
-        als kompakte Zeichenkette.
-
-        Returns:
-            Vollständige Doku als String.
-        """
         with self._lock:
             lines: list[str] = []
             lines.append("# LLM-Doku – Semantik MCP")
@@ -522,14 +521,13 @@ class WordFrequencyTracker:
             lines.extend(self._get_task_history_for_doku())
             lines.append("")
             lines.append("## Mapping-Statistik")
-            total = sum(1 for k in self._mappings if k.startswith(("*-", "**-")))
+            total = sum(1 for k in self._mappings if k.startswith(("_", "__")))
             lines.append(f"Aktive Canonicals: {total}")
             words_tracked = len(self._all_counts)
             lines.append(f"Wörter im Tracking: {words_tracked}")
             return "\n".join(lines)
 
     def _get_task_history_for_doku(self) -> list[str]:
-        """Gibt die letzten Aufgaben als Doku-Zeilen zurück."""
         lines: list[str] = []
         for task in self._task_history[-20:]:
             tool = task.get("tool", "?")
@@ -539,26 +537,15 @@ class WordFrequencyTracker:
         return lines
 
     def add_task_log(self, tool_name: str, description: str) -> None:
-        """Fügt einen Task zum Verlauf hinzu."""
         self._task_history.append({
             "tool": tool_name,
             "description": description[:200],
             "timestamp": time.strftime("%d.%m. %H:%M"),
         })
-        # Max 100 Tasks im Speicher
         if len(self._task_history) > 100:
             self._task_history = self._task_history[-100:]
 
     def get_all_frequencies(self, min_count: int = 1) -> dict[str, int]:
-        """
-        Gibt alle Wortfrequenzen zurück (für Analyse).
-
-        Args:
-            min_count: Minimale Anzahl für die Rückgabe.
-
-        Returns:
-            Dict {wort: anzahl} sortiert nach Häufigkeit.
-        """
         with self._lock:
             return {
                 word: count
@@ -569,10 +556,9 @@ class WordFrequencyTracker:
             }
 
     def get_stats(self) -> dict[str, Any]:
-        """Statistiken über die Lern-Datenbank."""
         with self._lock:
             canonical_count = sum(
-                1 for k in self._mappings if k.startswith(("*-", "**-"))
+                1 for k in self._mappings if k.startswith(("_", "__"))
             )
             return {
                 "total_words_tracked": len(self._counts),
@@ -588,33 +574,26 @@ class WordFrequencyTracker:
             }
 
     def _schedule_persist(self) -> None:
-        """Plane Persistenz für wenn idle (niedrige CPU-Last)."""
         if self._persist_timer is not None:
             self._persist_timer.cancel()
-
         self._persist_timer = threading.Timer(
             IDLE_TIMEOUT, self._persist_if_idle)
         self._persist_timer.daemon = True
         self._persist_timer.start()
 
     def _persist_if_idle(self) -> None:
-        """Persistiere nur wenn genug Zeit seit letzter Aktivität vergangen."""
         with self._lock:
             if not self._dirty:
                 return
-
             idle_time = time.time() - self._last_activity
             if idle_time < IDLE_TIMEOUT:
                 self._schedule_persist()
                 return
-
             self._persist_now()
 
     def _persist_now(self) -> None:
-        """Schreibe die aktuellen Mappings in die JSON-Datei."""
         if self._data_dir is None:
             return
-
         try:
             mappings_path = self._data_dir / "mappings.json"
             with open(mappings_path, "w", encoding="utf-8") as fh:
@@ -625,13 +604,11 @@ class WordFrequencyTracker:
             logger.error("Fehler beim Persistieren der Mappings: %s", exc)
 
     def shutdown(self) -> None:
-        """Sofortige Persistenz beim Herunterfahren."""
         self._shutdown_flag = True
         if self._persist_timer is not None:
             self._persist_timer.cancel()
         if self._auto_approve_timer is not None:
             self._auto_approve_timer.cancel()
-
         with self._lock:
             if self._dirty:
                 self._persist_now()

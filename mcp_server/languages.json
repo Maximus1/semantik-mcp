@@ -1,0 +1,60 @@
+{
+  "de": {
+    "stopwords": [
+      "und", "der", "die", "das", "ist", "ein", "eine", "von", "mit", "den", "dem",
+      "nicht", "zu", "sich", "auf", "für", "auch", "wie", "oder", "als", "bei", "sein",
+      "wurde", "werden", "hat", "hatte", "ihm", "ihn", "sie", "ihr", "aus", "an", "nach",
+      "sind", "war", "waren"
+    ],
+    "chars": ["ß", "ä", "ö", "ü"]
+  },
+  "en": {
+    "stopwords": [
+      "the", "and", "is", "a", "an", "of", "with", "in", "to", "for", "on", "that",
+      "this", "it", "be", "are", "was", "were", "have", "has", "had", "not", "but",
+      "you", "he", "she", "they", "we", "at", "by", "from", "or", "as", "do", "does"
+    ],
+    "chars": []
+  },
+  "fr": {
+    "stopwords": [
+      "le", "la", "les", "et", "est", "du", "une", "un", "des", "en", "que", "pour",
+      "pas", "sur", "ce", "il", "qui", "au", "avec", "plus", "ne", "se", "mais", "ou",
+      "ont", "dans", "ses", "par", "chez", "aux", "ces", "mon", "ton",
+      "son", "cette", "ma", "ta", "sa", "notre", "votre", "leur"
+    ],
+    "chars": ["ç", "ù", "à", "è", "é", "ê", "ô", "î", "ï", "â", "û", "œ"]
+  },
+  "es": {
+    "stopwords": [
+      "el", "la", "los", "las", "y", "es", "de", "un", "una", "en", "por", "para",
+      "con", "que", "no", "al", "lo", "le", "ha", "su", "más", "se", "del", "me",
+      "te", "sus", "tu", "yo", "muy", "pero", "ya", "todo", "también"
+    ],
+    "chars": ["ñ", "á", "é", "í", "ó", "ú", "ü", "¿", "¡"]
+  },
+  "it": {
+    "stopwords": [
+      "il", "la", "i", "gli", "le", "e", "è", "di", "un", "una", "con", "per", "non",
+      "su", "che", "ma", "mi", "ti", "si", "lo", "ha", "sono", "nel", "del", "al",
+      "anche", "o", "della", "delle", "dagli", "degli", "alla", "alle"
+    ],
+    "chars": ["à", "è", "é", "ì", "ò", "ù"]
+  },
+  "pt": {
+    "stopwords": [
+      "o", "a", "os", "as", "e", "é", "de", "um", "uma", "em", "para", "com", "que",
+      "não", "ao", "se", "por", "mais", "dos", "das", "nas", "nos", "no", "na", "pela",
+      "pelo", "ele", "ela", "eles", "elas", "meu", "minha", "meus", "minhas"
+    ],
+    "chars": ["ã", "õ", "á", "é", "í", "ó", "ú", "â", "ê", "ô", "ç"]
+  },
+  "nl": {
+    "stopwords": [
+      "de", "het", "een", "en", "van", "ik", "te", "dat", "die", "in", "hij", "niet",
+      "zijn", "is", "was", "op", "aan", "met", "als", "voor", "zich", "over", "ze",
+      "maar", "door", "bij", "om", "na", "uit", "tot", "zo", "dan", "meer"
+    ],
+    "chars": ["ij"]
+  }
+}

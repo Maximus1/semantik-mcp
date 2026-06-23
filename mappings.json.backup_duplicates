@@ -1,0 +1,446 @@
+{
+  "*-CA": [
+    "canonicals"
+  ],
+  "*-PR": [
+    "probleme"
+  ],
+  "*-ER": [
+    "ergebnis"
+  ],
+  "*-FI": [
+    "filelock"
+  ],
+  "*-RE": [
+    "refactoring"
+  ],
+  "*-VA": [
+    "validierung"
+  ],
+  "*-ST1": [
+    "stabilitäts"
+  ],
+  "*-TR1": [
+    "traversal"
+  ],
+  "*-KR": [
+    "kritische"
+  ],
+  "*-EN": [
+    "entfernt"
+  ],
+  "*-SE": [
+    "secretmanager"
+  ],
+  "*-GA": [
+    "ganzheitliches"
+  ],
+  "*-AK": [
+    "aktualisiert"
+  ],
+  "*-FA": [
+    "fallback"
+  ],
+  "*-SC": [
+    "schreiben"
+  ],
+  "*-BE1": [
+    "bereinigt"
+  ],
+  "*-CI": [
+    "ciphertext"
+  ],
+  "*-BE2": [
+    "bestanden"
+  ],
+  "*-AN1": [
+    "anweisung"
+  ],
+  "*-AR": [
+    "architektur"
+  ],
+  "*-PE": [
+    "performance"
+  ],
+  "*-DO": [
+    "dokumentation"
+  ],
+  "*-PH": [
+    "phrasenschutz"
+  ],
+  "*-BU": [
+    "bugfixes"
+  ],
+  "*-CL": [
+    "clinerules"
+  ],
+  "*-VA1": [
+    "validiert"
+  ],
+  "*-PE1": [
+    "permissionerror"
+  ],
+  "*-AT": [
+    "atomares"
+  ],
+  "*-WH": [
+    "whitelist"
+  ],
+  "*-AB": [
+    "abhängigkeit"
+  ],
+  "*-ER3": [
+    "erkennung"
+  ],
+  "*-MA": [
+    "mappings"
+  ],
+  "*-TE2": [
+    "teilweise"
+  ],
+  "*-WH1": [
+    "whitespace"
+  ],
+  "*-KA": [
+    "kandidaten"
+  ],
+  "*-GE": [
+    "generiert"
+  ],
+  "**-PK1": [
+    "probleme keine"
+  ],
+  "**-TP1": [
+    "tests passed"
+  ],
+  "*-LE": [
+    "leerstring"
+  ],
+  "*-KR1": [
+    "kritischen"
+  ],
+  "*-PY": [
+    "pyproject"
+  ],
+  "*-IN": [
+    "inkonsistenz"
+  ],
+  "*-GI": [
+    "gitignore"
+  ],
+  "*-DI": [
+    "diagnosen"
+  ],
+  "*-KO": [
+    "korrekturen"
+  ],
+  "*-RE5": [
+    "requirements"
+  ],
+  "*-DU1": [
+    "durchlauf"
+  ],
+  "*-AU1": [
+    "aufteilung"
+  ],
+  "*-EL": [
+    "eliminiert"
+  ],
+  "*-DO1": [
+    "docstring"
+  ],
+  "*-LA": [
+    "lateinische"
+  ],
+  "*-IM": [
+    "implementiert"
+  ],
+  "*-ST4": [
+    "stoppwort"
+  ],
+  "*-LA1": [
+    "lateinisch"
+  ],
+  "*-CO1": [
+    "condition"
+  ],
+  "*-RE6": [
+    "relativer"
+  ],
+  "*-HA": [
+    "handling"
+  ],
+  "*-OP": [
+    "optimiert"
+  ],
+  "*-SC3": [
+    "schreiboperationen"
+  ],
+  "*-VE": [
+    "verschlüsselung"
+  ],
+  "*-OP1": [
+    "operationen"
+  ],
+  "*-ER5": [
+    "erweiterte"
+  ],
+  "*-KR2": [
+    "kritischer"
+  ],
+  "*-KO1": [
+    "kollisionsindex"
+  ],
+  "*-AN2": [
+    "angepasst"
+  ],
+  "*-DE1": [
+    "decrypted"
+  ],
+  "*-DE2": [
+    "decryption"
+  ],
+  "**-PK2": [
+    "probleme keine"
+  ],
+  "**-TP2": [
+    "tests passed"
+  ],
+  "**-SR1": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK1": [
+    "canonicals keine"
+  ],
+  "**-KN1": [
+    "keine neuen"
+  ],
+  "**-NP1": [
+    "neuen probleme"
+  ],
+  "**-TS1": [
+    "thread safety"
+  ],
+  "*-EI1": [
+    "eingeführt"
+  ],
+  "*-RE7": [
+    "redundanz"
+  ],
+  "*-KR3": [
+    "kritisches"
+  ],
+  "*-SI1": [
+    "sicherheitsproblem"
+  ],
+  "*-FE2": [
+    "fehlgeschlagener"
+  ],
+  "**-PK3": [
+    "probleme keine"
+  ],
+  "**-TP3": [
+    "tests passed"
+  ],
+  "**-SR2": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK2": [
+    "canonicals keine"
+  ],
+  "**-KN2": [
+    "keine neuen"
+  ],
+  "**-NP2": [
+    "neuen probleme"
+  ],
+  "**-TS2": [
+    "thread safety"
+  ],
+  "**-VP1": [
+    "validierung probleme"
+  ],
+  "**-TB1": [
+    "tests bestanden"
+  ],
+  "*-BE6": [
+    "beschreibt"
+  ],
+  "**-PK4": [
+    "probleme keine"
+  ],
+  "**-TP4": [
+    "tests passed"
+  ],
+  "**-SR3": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK3": [
+    "canonicals keine"
+  ],
+  "**-KN3": [
+    "keine neuen"
+  ],
+  "**-NP3": [
+    "neuen probleme"
+  ],
+  "**-TS3": [
+    "thread safety"
+  ],
+  "**-VP2": [
+    "validierung probleme"
+  ],
+  "**-TB2": [
+    "tests bestanden"
+  ],
+  "**-PK5": [
+    "probleme keine"
+  ],
+  "**-TP5": [
+    "tests passed"
+  ],
+  "**-SR4": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK4": [
+    "canonicals keine"
+  ],
+  "**-KN4": [
+    "keine neuen"
+  ],
+  "**-NP4": [
+    "neuen probleme"
+  ],
+  "**-TS4": [
+    "thread safety"
+  ],
+  "**-VP3": [
+    "validierung probleme"
+  ],
+  "**-TB3": [
+    "tests bestanden"
+  ],
+  "*-VE1": [
+    "verzeichnis"
+  ],
+  "**-PK6": [
+    "probleme keine"
+  ],
+  "**-TP6": [
+    "tests passed"
+  ],
+  "**-SR5": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK5": [
+    "canonicals keine"
+  ],
+  "**-KN5": [
+    "keine neuen"
+  ],
+  "**-NP5": [
+    "neuen probleme"
+  ],
+  "**-TS5": [
+    "thread safety"
+  ],
+  "**-VP4": [
+    "validierung probleme"
+  ],
+  "**-TB4": [
+    "tests bestanden"
+  ],
+  "*-KO3": [
+    "konfiguration"
+  ],
+  "**-PK7": [
+    "probleme keine"
+  ],
+  "**-TP7": [
+    "tests passed"
+  ],
+  "**-SR6": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK6": [
+    "canonicals keine"
+  ],
+  "**-KN6": [
+    "keine neuen"
+  ],
+  "**-NP6": [
+    "neuen probleme"
+  ],
+  "**-TS6": [
+    "thread safety"
+  ],
+  "**-VP5": [
+    "validierung probleme"
+  ],
+  "**-TB5": [
+    "tests bestanden"
+  ],
+  "*-ER6": [
+    "ersparnis"
+  ],
+  "**-PK8": [
+    "probleme keine"
+  ],
+  "**-TP8": [
+    "tests passed"
+  ],
+  "**-SR7": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK7": [
+    "canonicals keine"
+  ],
+  "**-KN7": [
+    "keine neuen"
+  ],
+  "**-NP7": [
+    "neuen probleme"
+  ],
+  "**-TS7": [
+    "thread safety"
+  ],
+  "**-VP6": [
+    "validierung probleme"
+  ],
+  "**-TB6": [
+    "tests bestanden"
+  ],
+  "*-KO4": [
+    "korrigiert"
+  ],
+  "*-BE7": [
+    "bereinigung"
+  ],
+  "**-PK9": [
+    "probleme keine"
+  ],
+  "**-TP9": [
+    "tests passed"
+  ],
+  "**-SR8": [
+    "stabilitäts refactoring"
+  ],
+  "**-CK8": [
+    "canonicals keine"
+  ],
+  "**-KN8": [
+    "keine neuen"
+  ],
+  "**-NP8": [
+    "neuen probleme"
+  ],
+  "**-TS8": [
+    "thread safety"
+  ],
+  "**-VP7": [
+    "validierung probleme"
+  ],
+  "**-TB7": [
+    "tests bestanden"
+  ]
+}
